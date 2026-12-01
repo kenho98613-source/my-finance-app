@@ -1,0 +1,72 @@
+name: Apps Script
+
+# merge 入 main 之後，自動將 apps-script/ 嘅 code 推上 Google Apps Script，
+# 再更新現有嗰個部署作業（網址不變）。
+# 需要 3 個 repo secret：CLASPRC_JSON、SCRIPT_ID、DEPLOYMENT_ID（未設定就自動跳過部署）。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps-script/**"
+      - "index.html"
+      - ".github/workflows/apps-script.yml"
+  pull_request:
+    paths:
+      - "apps-script/**"
+      - "index.html"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-script-deploy
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: App 入面嘅「升級碼」同 Code.gs 一致
+        run: python3 scripts/sync-embedded-code.py --check
+
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+      SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
+      DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+    steps:
+      - name: 檢查 secrets
+        id: secrets
+        run: |
+          if [ -z "$CLASPRC_JSON" ] || [ -z "$SCRIPT_ID" ] || [ -z "$DEPLOYMENT_ID" ]; then
+            echo "::notice::未設定 CLASPRC_JSON / SCRIPT_ID / DEPLOYMENT_ID，跳過自動部署。"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: 20
+
+      - name: 推送並重新部署
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: apps-script
+        run: |
+          npm install -g @google/clasp@2.4.2
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          printf '{"scriptId":"%s","rootDir":"."}' "$SCRIPT_ID" > .clasp.json
+          clasp push --force
+          clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA::7}"
+          rm -f "$HOME/.clasprc.json" .clasp.json
