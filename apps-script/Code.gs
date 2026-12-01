@@ -4,8 +4,11 @@
 // 第一次執行會自動喺右邊加 3 欄：ID, Status, Source（唔會郁原有資料）
 // Amount_HKD 沿用帳本慣例：支出 = 負數，收入 = 正數，退款 = 正數。
 
-// ----- 請填寫 -----
-const SECRET_TOKEN = "";   // 請填一條 20 個字以上嘅隨機密碼（同 app 設定、Apple Pay 捷徑用同一條）
+// ----- 設定 -----
+// 密碼唔再寫喺 code 入面：請喺 Apps Script 左邊「專案設定（齒輪）→ 指令碼屬性」
+// 新增屬性 SECRET_TOKEN，值填一條 20 個字以上嘅隨機密碼（同 app 設定、Apple Pay 捷徑用同一條）。
+// 咁之後更新 code（無論手動貼定 GitHub 自動同步）都唔使再填密碼。
+const SECRET_TOKEN_FALLBACK = "";   // 舊做法：未設指令碼屬性先會用呢度，建議留空
 const LEDGER_ID = "1YcBqQi8dO4CW79ogMPaEnn5kG7Snvxc7vfTw53Z3EJo";   // Ledger_2026
 const SHEET_NAME = "Ledger";
 // -------------------
@@ -86,9 +89,15 @@ function doPost(e) {
   }
 }
 
+function getSecretToken() {
+  const prop = PropertiesService.getScriptProperties().getProperty("SECRET_TOKEN");
+  return String(prop || SECRET_TOKEN_FALLBACK || "").trim();
+}
+
 function checkToken(token) {
-  if (!SECRET_TOKEN || SECRET_TOKEN.length < 20) return "後端未設定夠長嘅 SECRET_TOKEN（最少 20 個字），請喺 Apps Script 填好再重新部署";
-  if (String(token || "") !== SECRET_TOKEN) return "驗證失敗：token 唔啱";
+  const secret = getSecretToken();
+  if (secret.length < 20) return "後端未設定夠長嘅 SECRET_TOKEN（最少 20 個字），請喺 Apps Script「專案設定 → 指令碼屬性」新增 SECRET_TOKEN";
+  if (String(token || "") !== secret) return "驗證失敗：token 唔啱";
   return "";
 }
 
