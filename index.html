@@ -335,7 +335,7 @@
           <div class="flex items-center justify-between">
             <div>
               <h2 class="text-[15px] font-extrabold text-slate-900">Google Sheets 連線設定</h2>
-              <p class="text-[11px] font-medium text-slate-500 mt-0.5">雙向同步 Founding / Master_Ledger</p>
+              <p class="text-[11px] font-medium text-slate-500 mt-0.5">雙向同步 Founding / Ledger_2026</p>
             </div>
             <span id="settingsModeBadge" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800">示範模式</span>
           </div>
@@ -393,7 +393,7 @@
             <svg id="scriptHelperChevron" class="w-4 h-4 text-slate-400 transition-transform" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5"/></svg>
           </button>
           <div id="scriptHelperPanel" class="hidden mt-3 space-y-2.5 pt-3 border-t border-slate-100">
-            <p class="text-[11.5px] text-slate-600 leading-relaxed">將以下程式碼覆蓋貼入 `Master_Ledger` ➔ 擴充功能 ➔ Apps Script，再點「部署 ➔ 管理部署作業 ➔ 鉛筆 ➔ 建立新版本 ➔ 部署」即可開啟 PWA 讀寫同步（原有網址不變）：</p>
+            <p class="text-[11.5px] text-slate-600 leading-relaxed">將以下程式碼覆蓋貼入你現有嘅 Apps Script（Code.gs），喺最頂填好 SECRET_TOKEN（最少 20 個字），再點「部署 ➔ 管理部署作業 ➔ 鉛筆 ➔ 版本：新版本 ➔ 部署」。原有網址不變，資料會改為讀寫 Ledger_2026：</p>
             <pre id="appsScriptCodePreview" class="rounded-2xl bg-slate-900 text-slate-100 p-3 text-[10.5px] leading-relaxed overflow-x-auto max-h-56 font-mono"></pre>
             <button type="button" onclick="copyAppsScriptCode()" class="w-full py-2.5 rounded-2xl bg-indigo-600 text-white text-[12.5px] font-extrabold active:scale-95 transition">一鍵複製完整 Apps Script 程式碼</button>
           </div>
@@ -461,7 +461,7 @@
           <!-- Big Numeric Amount Input -->
           <div class="rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3 flex items-center gap-2 focus-within:ring-2 focus-within:ring-blue-500/40 focus-within:bg-white">
             <span class="text-[18px] font-extrabold text-slate-400">HK$</span>
-            <input id="txAmount" type="number" inputmode="decimal" step="0.01" min="0" required placeholder="0.00" class="w-full bg-transparent text-[30px] font-extrabold text-slate-900 tabular-nums focus:outline-none placeholder:text-slate-300" />
+            <input id="txAmount" type="number" inputmode="decimal" step="0.01" required placeholder="0.00（退款輸入負數）" class="w-full bg-transparent text-[30px] font-extrabold text-slate-900 tabular-nums focus:outline-none placeholder:text-slate-300" />
           </div>
 
           <!-- 1-Tap Payment Method Pills -->
@@ -600,115 +600,218 @@
     }
 
     /* Full Google Apps Script backend code shown inside Settings helper */
-    const APPS_SCRIPT_UPGRADE_CODE = `// ===== 請填入與原本一致的設定 =====
-const SECRET_TOKEN = "換成你自己嘅隨機密碼_例如_MyFinance2026";
-const GEMINI_API_KEY = ""; // 選填：截圖辨識用
-const SHEET_NAME = "Transactions";
-// ====================================
+    const APPS_SCRIPT_UPGRADE_CODE = String.raw`// ===== My Finance App 後端（Google Apps Script）=====
+// 讀寫 Ledger_2026 試算表嘅「Ledger」分頁。
+// Ledger 原有 8 欄：Date, Account, Merchant, Category, Subcategory, Amount_HKD, Type, Notes
+// 第一次執行會自動喺右邊加 3 欄：ID, Status, Source（唔會郁原有資料）
+// Amount_HKD 沿用帳本慣例：支出 = 負數，收入 = 正數，退款 = 正數。
+
+// ----- 請填寫 -----
+const SECRET_TOKEN = "";   // 請填一條 20 個字以上嘅隨機密碼（同 app 設定、Apple Pay 捷徑用同一條）
+const LEDGER_ID = "1YcBqQi8dO4CW79ogMPaEnn5kG7Snvxc7vfTw53Z3EJo";   // Ledger_2026
+const SHEET_NAME = "Ledger";
+// -------------------
+
+const COL = { DATE: 1, ACCOUNT: 2, MERCHANT: 3, CATEGORY: 4, SUBCATEGORY: 5, AMOUNT: 6, TYPE: 7, NOTES: 8, ID: 9, STATUS: 10, SOURCE: 11 };
+const NCOL = 11;
+const TZ = "Asia/Hong_Kong";
 
 function doGet(e) {
-  try {
-    const token = e.parameter.token || "";
-    const action = e.parameter.action || "list";
-    if (token !== SECRET_TOKEN) return jsonOut({ ok: false, error: "驗證失敗" });
-
-    if (action === "list") {
-      const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
-      const rows = sheet.getDataRange().getValues();
-      const tz = Session.getScriptTimeZone() || "Asia/Hong_Kong";
-      const list = [];
-      for (let i = 1; i < rows.length; i++) {
-        const r = rows[i];
-        if (!r[0] && !r[2]) continue;
-        const d = r[0] instanceof Date ? Utilities.formatDate(r[0], tz, "yyyy-MM-dd") : String(r[0]).slice(0, 10);
-        list.push({
-          rowIndex: i + 1,
-          date: d,
-          account: String(r[1] || "Apple Pay (Credit Card)"),
-          merchant: String(r[2] || ""),
-          category: String(r[3] || "Lifestyle"),
-          subcategory: String(r[4] || ""),
-          amount_hkd: parseFloat(r[5]) || 0,
-          type: String(r[6] || "Expense"),
-          source: String(r[7] || "Statement"),
-          status: String(r[8] || "Pending"),
-          notes: String(r[9] || "")
-        });
-      }
-      return jsonOut({ ok: true, transactions: list });
-    }
-    return jsonOut({ ok: false, error: "未知 action" });
-  } catch (err) {
-    return jsonOut({ ok: false, error: err.message });
-  }
+  // 唔再用 GET 傳 token（避免 token 出現喺網址紀錄），只回應健康檢查
+  return jsonOut({ ok: true, info: "My Finance App backend. Use POST." });
 }
 
 function doPost(e) {
   try {
-    const data = JSON.parse(e.postData.contents);
-    if (data.token !== SECRET_TOKEN) return jsonOut({ ok: false, error: "驗證失敗" });
+    const data = JSON.parse((e && e.postData && e.postData.contents) || "{}");
+    const tokenError = checkToken(data.token);
+    if (tokenError) return jsonOut({ ok: false, error: tokenError });
 
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
-    const today = Utilities.formatDate(new Date(), "Asia/Hong_Kong", "yyyy-MM-dd");
+    const lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      const sheet = getSheet();
+      ensureMetaColumns(sheet);
 
-    // 1. PWA 新增交易
-    if (data.mode === "pwa_add" && data.transaction) {
-      const t = data.transaction;
-      sheet.appendRow([
-        t.date || today, t.account || "FPS", t.merchant || "未命名",
-        t.category || "Lifestyle", t.subcategory || "", parseFloat(t.amount_hkd) || 0,
-        t.type || "Expense", t.source || "PWA_Manual", t.status || "Pending", t.notes || ""
-      ]);
-      return jsonOut({ ok: true, rowIndex: sheet.getLastRow() });
-    }
+      switch (data.mode) {
+        case "list":
+          return jsonOut({ ok: true, transactions: listAll(sheet) });
 
-    // 2. PWA 更新 / 快速核對交易
-    if (data.mode === "pwa_update" && data.rowIndex && data.transaction) {
-      const row = parseInt(data.rowIndex, 10);
-      const t = data.transaction;
-      sheet.getRange(row, 1, 1, 10).setValues([[
-        t.date || today, t.account || "FPS", t.merchant || "未命名",
-        t.category || "Lifestyle", t.subcategory || "", parseFloat(t.amount_hkd) || 0,
-        t.type || "Expense", t.source || "PWA_Manual", t.status || "Reconciled", t.notes || ""
-      ]]);
-      return jsonOut({ ok: true, rowIndex: row });
-    }
-
-    // 3. PWA 刪除交易
-    if (data.mode === "pwa_delete" && data.rowIndex) {
-      const row = parseInt(data.rowIndex, 10);
-      if (row > 1 && row <= sheet.getLastRow()) {
-        sheet.deleteRow(row);
-        return jsonOut({ ok: true });
-      }
-      return jsonOut({ ok: false, error: "找不到該行紀錄" });
-    }
-
-    // 4. PWA 批次核對
-    if (data.mode === "pwa_batch_reconcile" && Array.isArray(data.rowIndices)) {
-      data.rowIndices.forEach(idx => {
-        const row = parseInt(idx, 10);
-        if (row > 1 && row <= sheet.getLastRow()) {
-          sheet.getRange(row, 9).setValue("Reconciled");
+        case "pwa_add": {
+          const id = newId();
+          sheet.appendRow(toRow(data.transaction || {}, id, "PWA_Manual"));
+          return jsonOut({ ok: true, id: id, rowIndex: sheet.getLastRow() });
         }
-      });
-      return jsonOut({ ok: true, count: data.rowIndices.length });
-    }
 
-    // 5. 保留原有 iPhone Apple Pay 自動捷徑
-    if (data.mode === "apple_pay") {
-      const merchant = data.merchant || "未知商戶";
-      const amount = parseFloat(String(data.amount).replace(/[^0-9.-]+/g, "")) || 0;
-      const card = data.card ? ("Apple Pay (" + data.card + ")") : "Apple Pay (Credit Card)";
-      sheet.appendRow([today, "Apple Pay (Credit Card)", merchant, "Lifestyle", "購物", amount, "Expense", "iPhone_Auto", "Pending", card]);
-      return ContentService.createTextOutput("已記帳：" + merchant + " HK$" + amount);
-    }
+        case "pwa_update": {
+          const row = findRow(sheet, data.id);
+          if (!row) return jsonOut({ ok: false, error: "搵唔到呢筆紀錄（可能已被刪除），請重新同步" });
+          const source = sheet.getRange(row, COL.SOURCE).getValue() || "Statement";
+          sheet.getRange(row, 1, 1, NCOL).setValues([toRow(data.transaction || {}, data.id, source)]);
+          return jsonOut({ ok: true, id: data.id });
+        }
 
-    return jsonOut({ ok: false, error: "未知模式" });
+        case "pwa_delete": {
+          const row = findRow(sheet, data.id);
+          if (!row) return jsonOut({ ok: false, error: "搵唔到呢筆紀錄（可能已被刪除），請重新同步" });
+          sheet.deleteRow(row);
+          return jsonOut({ ok: true });
+        }
+
+        case "pwa_batch_reconcile": {
+          const ids = Array.isArray(data.ids) ? data.ids : [];
+          const idCol = readIdColumn(sheet);
+          let count = 0;
+          ids.forEach(function (id) {
+            const i = idCol.indexOf(String(id));
+            if (i >= 0) { sheet.getRange(i + 2, COL.STATUS).setValue("Reconciled"); count++; }
+          });
+          return jsonOut({ ok: true, count: count });
+        }
+
+        case "apple_pay": {
+          const merchant = String(data.merchant || "未知商戶");
+          const amount = Math.abs(parseFloat(String(data.amount).replace(/[^0-9.]+/g, "")) || 0);
+          const guess = guessCategory(merchant);
+          const id = newId();
+          const notes = "Apple Pay 待對數" + (data.card ? "（" + data.card + "）" : "");
+          sheet.appendRow([today(), "Apple Pay", merchant, guess[0], guess[1], -amount, "Expense", notes, id, "Pending", "iPhone_Auto"]);
+          return ContentService.createTextOutput("已記帳：" + merchant + " HK$" + amount + "（" + guess[1] + "）");
+        }
+      }
+      return jsonOut({ ok: false, error: "未知模式：" + data.mode });
+    } finally {
+      lock.releaseLock();
+    }
   } catch (err) {
-    return jsonOut({ ok: false, error: err.message });
+    return jsonOut({ ok: false, error: String(err && err.message || err) });
   }
 }
+
+function checkToken(token) {
+  if (!SECRET_TOKEN || SECRET_TOKEN.length < 20) return "後端未設定夠長嘅 SECRET_TOKEN（最少 20 個字），請喺 Apps Script 填好再重新部署";
+  if (String(token || "") !== SECRET_TOKEN) return "驗證失敗：token 唔啱";
+  return "";
+}
+
+function getSheet() {
+  const sheet = SpreadsheetApp.openById(LEDGER_ID).getSheetByName(SHEET_NAME);
+  if (!sheet) throw new Error("搵唔到分頁：" + SHEET_NAME);
+  return sheet;
+}
+
+// 確保 I:K 有標題，並幫未有 ID 嘅舊紀錄補返 ID
+function ensureMetaColumns(sheet) {
+  if (sheet.getMaxColumns() < NCOL) sheet.insertColumnsAfter(sheet.getMaxColumns(), NCOL - sheet.getMaxColumns());
+  const head = sheet.getRange(1, COL.ID, 1, 3).getValues()[0];
+  if (head[0] !== "ID" || head[1] !== "Status" || head[2] !== "Source") {
+    sheet.getRange(1, COL.ID, 1, 3).setValues([["ID", "Status", "Source"]]);
+  }
+  const last = sheet.getLastRow();
+  if (last < 2) return;
+  const range = sheet.getRange(2, COL.ID, last - 1, 1);
+  const ids = range.getValues();
+  const keys = sheet.getRange(2, 1, last - 1, 3).getValues();
+  let changed = false;
+  for (let i = 0; i < ids.length; i++) {
+    if (!ids[i][0] && (keys[i][0] || keys[i][2])) { ids[i][0] = newId(); changed = true; }
+  }
+  if (changed) range.setValues(ids);
+}
+
+function listAll(sheet) {
+  const last = sheet.getLastRow();
+  if (last < 2) return [];
+  const rows = sheet.getRange(2, 1, last - 1, NCOL).getValues();
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r[0] && !r[2]) continue;
+    const sheetType = String(r[COL.TYPE - 1] || "Expense");
+    const appType = sheetType === "Savings" ? "Savings & Invest" : sheetType;
+    out.push({
+      id: String(r[COL.ID - 1]),
+      rowIndex: i + 2,
+      date: fmtDate(r[COL.DATE - 1]),
+      account: String(r[COL.ACCOUNT - 1] || ""),
+      merchant: String(r[COL.MERCHANT - 1] || ""),
+      category: String(r[COL.CATEGORY - 1] || ""),
+      subcategory: String(r[COL.SUBCATEGORY - 1] || ""),
+      amount_hkd: sheetToApp(num(r[COL.AMOUNT - 1]), appType),
+      type: appType,
+      notes: String(r[COL.NOTES - 1] || ""),
+      status: String(r[COL.STATUS - 1] || "Reconciled"),
+      source: String(r[COL.SOURCE - 1] || "Statement")
+    });
+  }
+  return out;
+}
+
+// App 入面：支出用正數（退款 = 負數）；帳本入面：支出用負數（退款 = 正數）
+function sheetToApp(v, appType) { return appType === "Income" ? v : -v; }
+function appToSheet(v, appType) { return appType === "Income" ? v : -v; }
+
+function toRow(t, id, source) {
+  const appType = String(t.type || "Expense");
+  const sheetType = appType === "Savings & Invest" ? "Savings" : appType;
+  return [
+    String(t.date || today()).slice(0, 10),
+    String(t.account || ""),
+    String(t.merchant || "未命名"),
+    String(t.category || "Lifestyle"),
+    String(t.subcategory || ""),
+    appToSheet(num(t.amount_hkd), appType),
+    sheetType,
+    String(t.notes || ""),
+    String(id),
+    String(t.status || "Pending"),
+    String(source || t.source || "PWA_Manual")
+  ];
+}
+
+function findRow(sheet, id) {
+  if (!id) return 0;
+  const i = readIdColumn(sheet).indexOf(String(id));
+  return i >= 0 ? i + 2 : 0;
+}
+
+function readIdColumn(sheet) {
+  const last = sheet.getLastRow();
+  if (last < 2) return [];
+  return sheet.getRange(2, COL.ID, last - 1, 1).getValues().map(function (r) { return String(r[0]); });
+}
+
+function guessCategory(m) {
+  const s = m.toLowerCase();
+  const rules = [
+    [/coffee|starbucks|pacific|cafe|咖啡|茶/, "Food", "咖啡/飲品"],
+    [/keeta|foodpanda|deliveroo|外賣/, "Food", "外賣"],
+    [/mcdonald|kfc|restaurant|餐廳|茶餐廳|飯|麵|壽司|大家樂|美心|大快活/, "Food", "堂食"],
+    [/wellcome|parknshop|惠康|百佳|aeon|759|超市|yata|一田/, "Food", "超市買餸"],
+    [/mtr|港鐵|octopus|八達通|kmb|九巴|citybus|城巴|ferry|渡輪/, "Transport", "公共交通"],
+    [/uber|taxi|的士|didi|hktaxi/, "Transport", "的士/網約車"],
+    [/shell|caltex|esso|sinopec|parking|泊車|隧道/, "Transport", "泊車/油費/隧道費"],
+    [/steam|netflix|spotify|disney|playstation|nintendo/, "Lifestyle", "娛樂/遊戲"],
+    [/claude|anthropic|openai|chatgpt|google one|icloud|apple\.com/, "Fixed", "固定訂閱"],
+    [/watsons|屈臣氏|mannings|萬寧|clinic|診所|pharmacy|藥房/, "Health", "藥物"]
+  ];
+  for (let i = 0; i < rules.length; i++) if (rules[i][0].test(s)) return [rules[i][1], rules[i][2]];
+  return ["Lifestyle", "待分類"];
+}
+
+function num(v) {
+  if (typeof v === "number") return v;
+  const n = parseFloat(String(v || "").replace(/[^0-9.\-]+/g, ""));
+  return isNaN(n) ? 0 : n;
+}
+
+function fmtDate(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, TZ, "yyyy-MM-dd");
+  return String(v || "").slice(0, 10);
+}
+
+function today() { return Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd"); }
+function newId() { return Utilities.getUuid().slice(0, 8); }
 
 function jsonOut(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -719,7 +822,7 @@ function jsonOut(obj) {
     ========================================================================= */
     const state = {
       activeTab: 'home',
-      selectedMonth: '2026-12', // Default to Dec 2026 so demo data shines immediately
+      selectedMonth: new Date().toISOString().slice(0, 7), // 預設顯示今個月
       homeFilter: 'ALL',
       selectedDonutCategory: null,
       ledgerStatusFilter: 'ALL',
@@ -831,7 +934,7 @@ function jsonOut(obj) {
       PAYMENT_METHODS.forEach(p => { byPayment[p.id] = 0; });
 
       txs.forEach(t => {
-        const amt = Math.max(0, Number(t.amount_hkd) || 0);
+        const amt = Number(t.amount_hkd) || 0; // 支出正數、退款負數
         if (t.type === 'Income') {
           totalIncome += amt;
         } else if (t.type === 'Expense') {
@@ -843,7 +946,7 @@ function jsonOut(obj) {
         } else if (t.type === 'Savings & Invest') {
           investTotal += amt;
         } else if (t.type === 'Transfer') {
-          transferTotal += amt;
+          transferTotal += Math.abs(amt);
         }
       });
 
@@ -977,20 +1080,27 @@ function jsonOut(obj) {
       state.isSyncing = true;
       updateRefreshSpin(true);
       try {
-        const url = `${state.settings.scriptUrl.trim()}?token=${encodeURIComponent(state.settings.token.trim())}&action=list`;
-        const res = await fetch(url, { method: 'GET' });
-        const json = await res.json();
+        // 用 POST 傳 token，唔再放喺網址入面
+        const res = await fetch(state.settings.scriptUrl.trim(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ token: state.settings.token.trim(), mode: 'list' })
+        });
+        const text = await res.text();
+        let json = null;
+        try { json = JSON.parse(text); } catch (_) { throw new Error('後端回覆唔係 JSON，請確認 Apps Script 已部署新版本，而且存取權限係「任何人」'); }
         if (!json || !json.ok || !Array.isArray(json.transactions)) {
           throw new Error((json && json.error) || '回傳格式不正確，請確認已部署新版 doGet');
         }
         state.transactions = json.transactions.map((t, idx) => ({
+          id: String(t.id || ''),
           rowIndex: Number(t.rowIndex) || (idx + 2),
           date: String(t.date || getTodayISO()).slice(0, 10),
           account: String(t.account || 'Apple Pay (Credit Card)'),
           merchant: String(t.merchant || '未命名'),
           category: String(t.category || 'Lifestyle'),
           subcategory: String(t.subcategory || ''),
-          amount_hkd: Math.abs(parseFloat(t.amount_hkd) || 0),
+          amount_hkd: parseFloat(t.amount_hkd) || 0,
           type: String(t.type || 'Expense'),
           source: String(t.source || 'Statement'),
           status: t.status === 'Reconciled' ? 'Reconciled' : 'Pending',
@@ -1000,7 +1110,7 @@ function jsonOut(obj) {
         persistSettings();
         persistTransactions();
         renderAll();
-        if (!silent) showToast(`已同步 Master_Ledger（共 ${state.transactions.length} 筆紀錄）`);
+        if (!silent) showToast(`已同步 Ledger_2026（共 ${state.transactions.length} 筆紀錄）`);
         return true;
       } catch (err) {
         if (!silent) showToast(`同步失敗：${err.message}`, 'error');
@@ -1026,13 +1136,21 @@ function jsonOut(obj) {
           })
         });
         const text = await res.text();
+        let json;
         try {
-          return JSON.parse(text);
+          json = JSON.parse(text);
         } catch (_) {
-          return { ok: true, raw: text };
+          json = { ok: false, error: '後端回覆格式唔啱（可能未部署新版本）' };
         }
+        if (!json || !json.ok) {
+          // 寫入失敗：話俾用家知，並重新讀取雲端資料，避免手機顯示同 Sheet 唔一致
+          showToast(`未能寫入 Google Sheet：${(json && json.error) || '未知錯誤'}`, 'error');
+          fetchLiveTransactions(true);
+        }
+        return json;
       } catch (err) {
         showToast(`雲端寫入異常：${err.message}`, 'error');
+        fetchLiveTransactions(true);
         return { ok: false, error: err.message };
       }
     }
@@ -1430,7 +1548,7 @@ function jsonOut(obj) {
       persistTransactions();
       renderAll();
       showToast(`已改分類為「${getCategoryMeta(newCategory).label}」`, 'info');
-      await postMutationToAppsScript({ mode: 'pwa_update', rowIndex, transaction: tx });
+      await postMutationToAppsScript({ mode: 'pwa_update', id: tx.id, transaction: tx });
     }
 
     async function quickTriageConfirm(rowIndex) {
@@ -1440,7 +1558,7 @@ function jsonOut(obj) {
       persistTransactions();
       renderAll();
       showToast(`已核對：${tx.merchant} (${fmtHKD(tx.amount_hkd)})`);
-      await postMutationToAppsScript({ mode: 'pwa_update', rowIndex, transaction: tx });
+      await postMutationToAppsScript({ mode: 'pwa_update', id: tx.id, transaction: tx });
     }
 
     function renderHomeRecentSection(metrics) {
@@ -1490,8 +1608,9 @@ function jsonOut(obj) {
       const pm = getPaymentMeta(tx.account);
       const isPending = tx.status === 'Pending';
 
-      let amountText = `-${fmtHKD(tx.amount_hkd)}`;
-      let amountClass = 'text-slate-900';
+      const isRefund = tx.type === 'Expense' && Number(tx.amount_hkd) < 0;
+      let amountText = isRefund ? `+${fmtHKD(tx.amount_hkd)}` : `-${fmtHKD(tx.amount_hkd)}`;
+      let amountClass = isRefund ? 'text-emerald-600' : 'text-slate-900';
       if (tx.type === 'Income') {
         amountText = `+${fmtHKD(tx.amount_hkd)}`;
         amountClass = 'text-emerald-600';
@@ -1539,7 +1658,7 @@ function jsonOut(obj) {
       persistTransactions();
       renderAll();
       showToast(tx.status === 'Reconciled' ? `已標記核對：${tx.merchant}` : `已改回 Pending：${tx.merchant}`);
-      await postMutationToAppsScript({ mode: 'pwa_update', rowIndex, transaction: tx });
+      await postMutationToAppsScript({ mode: 'pwa_update', id: tx.id, transaction: tx });
     }
 
     /* =========================================================================
@@ -1787,6 +1906,7 @@ function jsonOut(obj) {
     async function handleBatchReconcile() {
       const m = computeMonthMetrics(state.selectedMonth);
       const pendingIndices = m.pendingList.map(t => t.rowIndex);
+      const pendingIds = m.pendingList.map(t => t.id).filter(Boolean);
       if (pendingIndices.length === 0) return;
 
       state.transactions.forEach(tx => {
@@ -1797,7 +1917,7 @@ function jsonOut(obj) {
       persistTransactions();
       renderAll();
       showToast(`已批次核對 ${pendingIndices.length} 筆交易 ✓`);
-      await postMutationToAppsScript({ mode: 'pwa_batch_reconcile', rowIndices: pendingIndices });
+      await postMutationToAppsScript({ mode: 'pwa_batch_reconcile', ids: pendingIds });
     }
 
     /* =========================================================================
@@ -1929,7 +2049,7 @@ function jsonOut(obj) {
       const date = document.getElementById('txDate').value;
       const notes = document.getElementById('txNotes').value.trim();
 
-      if (isNaN(amount) || amount < 0 || !merchant || !date) {
+      if (isNaN(amount) || amount === 0 || !merchant || !date) {
         showToast('請填寫有效的金額、商戶與日期', 'error');
         return;
       }
@@ -1958,9 +2078,9 @@ function jsonOut(obj) {
         showToast(`已入帳：${merchant} ${fmtHKD(amount)}`);
 
         const res = await postMutationToAppsScript({ mode: 'pwa_add', transaction: newTx });
-        if (res && res.ok && res.rowIndex) {
-          newTx.rowIndex = Number(res.rowIndex);
-          persistTransactions();
+        if (res && res.ok && !res.demo) {
+          // 重新同步，攞返後端編嘅 ID 同正確行號
+          await fetchLiveTransactions(true);
         }
       } else {
         // Update existing transaction
@@ -1981,7 +2101,7 @@ function jsonOut(obj) {
         renderAll();
         showToast(`已更新：${merchant}`);
 
-        await postMutationToAppsScript({ mode: 'pwa_update', rowIndex: tx.rowIndex, transaction: tx });
+        await postMutationToAppsScript({ mode: 'pwa_update', id: tx.id, transaction: tx });
       }
     }
 
@@ -2015,12 +2135,11 @@ function jsonOut(obj) {
       renderAll();
       showToast(`已刪除：${removed.merchant}`);
 
-      await postMutationToAppsScript({
-        mode: 'pwa_delete',
-        rowIndex: removed.rowIndex,
-        merchant: removed.merchant,
-        amount_hkd: removed.amount_hkd
-      });
+      const res = await postMutationToAppsScript({ mode: 'pwa_delete', id: removed.id });
+      if (res && res.ok && !res.demo) {
+        // 刪除後下面嘅行會向上移，所以即刻重新同步
+        await fetchLiveTransactions(true);
+      }
     }
 
     /* =========================================================================
@@ -2061,14 +2180,14 @@ function jsonOut(obj) {
       persistSettings();
 
       box.className = 'rounded-2xl px-3.5 py-2.5 text-[12px] font-semibold bg-blue-50 text-blue-700 border border-blue-200';
-      box.textContent = '正在連線 Master_Ledger 並讀取資料...';
+      box.textContent = '正在連線 Ledger_2026 並讀取資料...';
 
       const ok = await fetchLiveTransactions(true);
       if (ok) {
         box.className = 'rounded-2xl px-3.5 py-2.5 text-[12px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200';
         box.textContent = `連線成功！已切換至即時雙向同步模式（讀取共 ${state.transactions.length} 筆交易）。`;
         renderSettings();
-        showToast('Master_Ledger 連線成功！');
+        showToast('Ledger_2026 連線成功！');
       } else {
         box.className = 'rounded-2xl px-3.5 py-2.5 text-[12px] font-semibold bg-rose-50 text-rose-700 border border-rose-200';
         box.textContent = '連線失敗：請確認 Apps Script 已加入下方「升級碼」並以「建立新版本」重新部署，且密碼完全一致。';
