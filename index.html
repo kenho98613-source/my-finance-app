@@ -673,13 +673,24 @@ function doPost(e) {
         }
 
         case "apple_pay": {
-          const merchant = String(data.merchant || "未知商戶");
-          const amount = Math.abs(parseFloat(String(data.amount).replace(/[^0-9.]+/g, "")) || 0);
+          // 捷徑傳入嘅欄位名稱可能唔同（大細楷、中文），全部都接受
+          const merchantRaw = pick(data, ["merchant", "商戶", "商店", "merchantname", "name", "store"]);
+          const amountRaw = pick(data, ["amount", "金額", "price", "total", "value"]);
+          const card = pick(data, ["card", "卡", "cardorpass", "pass", "wallet"]);
+          const merchant = String(merchantRaw || "").trim() || "未知商戶";
+          const amount = parseAmount(amountRaw);
           const guess = guessCategory(merchant);
           const id = newId();
-          const notes = "Apple Pay 待對數" + (data.card ? "（" + data.card + "）" : "");
+          let notes = "Apple Pay 待對數" + (card ? "（" + card + "）" : "");
+          let warn = "";
+          if (!amount || !merchantRaw) {
+            // 診斷用：記低捷徑實際傳咗咩欄位（唔包括 token）
+            warn = "⚠️ 捷徑冇傳到" + (!amount ? "金額" : "") + (!amount && !merchantRaw ? "同" : "") + (!merchantRaw ? "商戶" : "") +
+              "，收到：" + describeFields(data);
+            notes += "｜" + warn;
+          }
           sheet.appendRow([today(), "Apple Pay", merchant, guess[0], guess[1], -amount, "Expense", notes, id, "Pending", "iPhone_Auto"]);
-          return ContentService.createTextOutput("已記帳：" + merchant + " HK$" + amount + "（" + guess[1] + "）");
+          return ContentService.createTextOutput((warn ? warn + "。" : "") + "已記帳：" + merchant + " HK$" + amount + "（" + guess[1] + "）");
         }
       }
       return jsonOut({ ok: false, error: "未知模式：" + data.mode });
@@ -806,6 +817,38 @@ function guessCategory(m) {
   ];
   for (let i = 0; i < rules.length; i++) if (rules[i][0].test(s)) return [rules[i][1], rules[i][2]];
   return ["Lifestyle", "待分類"];
+}
+
+// 唔理大細楷同空格，搵第一個有值嘅欄位
+function pick(data, keys) {
+  const norm = function (k) { return String(k).toLowerCase().replace(/[\s_\-]+/g, ""); };
+  const wanted = keys.map(norm);
+  const names = Object.keys(data || {});
+  for (let w = 0; w < wanted.length; w++) {
+    for (let i = 0; i < names.length; i++) {
+      if (norm(names[i]) === wanted[w]) {
+        const v = data[names[i]];
+        if (v !== null && v !== undefined && String(v).trim() !== "") return v;
+      }
+    }
+  }
+  return "";
+}
+
+// "HK$1,234.50"、"$38.5"、38.5 都識讀；讀唔到就 0
+function parseAmount(v) {
+  if (typeof v === "number") return Math.abs(v);
+  const m = String(v || "").replace(/,/g, "").match(/\d+(\.\d+)?/);
+  return m ? Math.abs(parseFloat(m[0])) : 0;
+}
+
+function describeFields(data) {
+  const names = Object.keys(data || {}).filter(function (k) { return k !== "token" && k !== "mode"; });
+  if (!names.length) return "冇其他欄位";
+  return names.map(function (k) {
+    const v = String(data[k] == null ? "" : data[k]);
+    return k + "=" + (v === "" ? "（空白）" : JSON.stringify(v.slice(0, 30)));
+  }).join("，");
 }
 
 function num(v) {

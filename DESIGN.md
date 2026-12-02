@@ -4,7 +4,7 @@
 > 呢條規則適用於任何人或 AI 工具（Claude、Gemini 等）。
 > 呢份文件記錄嘅係 **現時已有** 嘅功能同設計，唔係將來計劃。
 
-最後更新：2026-12-02
+最後更新：2026-12-02（Apple Pay 欄位診斷）
 
 ---
 
@@ -135,12 +135,17 @@ GitHub Pages ◀── index.html
 | `pwa_update` | `id`, `transaction` | `{ok, id}`；搵唔到就 `ok:false` |
 | `pwa_delete` | `id` | `{ok}` |
 | `pwa_batch_reconcile` | `ids[]` | `{ok, count}` |
-| `apple_pay` | `merchant`, `amount`, `card`（選填） | 純文字：`已記帳：商戶 HK$金額（子分類）` |
+| `apple_pay` | `merchant`, `amount`, `card`（選填）；欄位名唔分大細楷，亦接受 `商戶`／`金額`／`卡` | 純文字：`已記帳：商戶 HK$金額（子分類）`；冇收到商戶或金額時，開頭加 `⚠️ 捷徑冇傳到…，收到：欄位=值`，Notes 都會記低 |
 
 - 錯誤一律回 `{ok:false, error:"中文訊息"}`；前端會彈紅色 toast，然後重新同步。
 - 寫入用 `LockService` 避免同時寫。
 - 新增或刪除之後，前端會重新 `list` 一次，攞返正確嘅 ID 同行號。
 - Apple Pay 分類：按商戶關鍵字估（`guessCategory`），估唔到就係 `Lifestyle／待分類`；Status 係 `Pending`，Notes 寫 `Apple Pay 待對數`。匯入月結單時要同對應嘅月結單紀錄配對（金額相同、日期 ±3 日），配到就刪走 Pending 嗰行。
+
+### iPhone 捷徑（Apple Pay 自動記帳）設定
+自動化：「交易」觸發，「立即執行」。動作「取得 URL 的內容」：方法 POST、要求本文 JSON，欄位：
+`token`（文字，密碼）、`mode` = `apple_pay`、`merchant` = 捷徑輸入 → 商戶、`amount` = 捷徑輸入 → 金額、`card` = 捷徑輸入 → 卡或通行證。
+手動撳 ▶ 試行冇交易資料，一定會係 `未知商戶` $0。
 
 ## 7. 部署
 
