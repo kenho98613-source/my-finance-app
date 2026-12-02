@@ -135,7 +135,7 @@ GitHub Pages ◀── index.html
 | `pwa_update` | `id`, `transaction` | `{ok, id}`；搵唔到就 `ok:false` |
 | `pwa_delete` | `id` | `{ok}` |
 | `pwa_batch_reconcile` | `ids[]` | `{ok, count}` |
-| `apple_pay` | `merchant`, `amount`, `card`（選填）；欄位名唔分大細楷，亦接受 `商戶`／`金額`／`卡` | 純文字：`已記帳：商戶 HK$金額（子分類）`；冇收到商戶或金額時，開頭加 `⚠️ 捷徑冇傳到…，收到：欄位=值`，Notes 都會記低 |
+| `apple_pay` | `merchant`, `amount`, `card`（選填）；欄位名唔分大細楷，亦接受 `商戶`／`金額`／`卡` | 純文字：`已記帳：商戶 HK$金額（子分類）`；**冇收到金額就唔入帳**，回覆 `⚠️ 冇收到金額，今次冇入帳…，收到：欄位=值`；有金額但冇商戶就照入帳（`未知商戶`），開頭加 `⚠️ 捷徑冇傳到商戶…` 並記入 Notes |
 
 - 錯誤一律回 `{ok:false, error:"中文訊息"}`；前端會彈紅色 toast，然後重新同步。
 - 寫入用 `LockService` 避免同時寫。
@@ -145,7 +145,8 @@ GitHub Pages ◀── index.html
 ### iPhone 捷徑（Apple Pay 自動記帳）設定
 自動化：「交易」觸發，「立即執行」。動作「取得 URL 的內容」：方法 POST、要求本文 JSON，欄位：
 `token`（文字，密碼）、`mode` = `apple_pay`、`merchant` = 捷徑輸入 → 商戶、`amount` = 捷徑輸入 → 金額、`card` = 捷徑輸入 → 卡或通行證。
-手動撳 ▶ 試行冇交易資料，一定會係 `未知商戶` $0。
+手動撳 ▶ 試行冇交易資料，所以唔會入帳。
+**八達通唔好揀**：拍八達通時 iPhone 唔會傳金額、商戶或者卡（實測 2026-12-02）；而且八達通開支已經經信用卡「OCTOPUS AUTO ADD-VALUE」增值紀錄計咗做交通，如果逐筆記會重複計。自動化嘅「卡」只揀信用卡（HSBC Red、中銀、DBS）。
 
 ## 7. 部署
 

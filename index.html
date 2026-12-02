@@ -681,12 +681,15 @@ function doPost(e) {
           const amount = parseAmount(amountRaw);
           const guess = guessCategory(merchant);
           const id = newId();
+          if (!amount) {
+            // 冇金額（例如八達通等儲值卡，iPhone 唔會傳交易資料）：唔入帳，避免留低 $0 紀錄
+            return ContentService.createTextOutput("⚠️ 冇收到金額，今次冇入帳（八達通等儲值卡唔會傳交易資料）。收到：" + describeFields(data));
+          }
           let notes = "Apple Pay 待對數" + (card ? "（" + card + "）" : "");
           let warn = "";
-          if (!amount || !merchantRaw) {
+          if (!merchantRaw) {
             // 診斷用：記低捷徑實際傳咗咩欄位（唔包括 token）
-            warn = "⚠️ 捷徑冇傳到" + (!amount ? "金額" : "") + (!amount && !merchantRaw ? "同" : "") + (!merchantRaw ? "商戶" : "") +
-              "，收到：" + describeFields(data);
+            warn = "⚠️ 捷徑冇傳到商戶，收到：" + describeFields(data);
             notes += "｜" + warn;
           }
           sheet.appendRow([today(), "Apple Pay", merchant, guess[0], guess[1], -amount, "Expense", notes, id, "Pending", "iPhone_Auto"]);
