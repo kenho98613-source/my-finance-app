@@ -75,6 +75,8 @@ function doPost(e) {
           const merchantRaw = pick(data, ["merchant", "商戶", "商店", "merchantname", "name", "store"]);
           const amountRaw = pick(data, ["amount", "金額", "price", "total", "value"]);
           const card = pick(data, ["card", "卡", "cardorpass", "pass", "wallet"]);
+          // 八達通專用自動化會傳 account=八達通（因為拍八達通時 iPhone 唔會傳卡名）
+          const account = String(pick(data, ["account", "戶口", "付款方式"]) || "Apple Pay").trim();
           const merchant = String(merchantRaw || "").trim() || "未知商戶";
           const amount = parseAmount(amountRaw);
           const guess = guessCategory(merchant);
@@ -83,14 +85,14 @@ function doPost(e) {
             // 冇金額（例如八達通等儲值卡，iPhone 唔會傳交易資料）：唔入帳，避免留低 $0 紀錄
             return ContentService.createTextOutput("⚠️ 冇收到金額，今次冇入帳（八達通等儲值卡唔會傳交易資料）。收到：" + describeFields(data));
           }
-          let notes = "Apple Pay 待對數" + (card ? "（" + card + "）" : "");
+          let notes = account + " 待對數" + (card ? "（" + card + "）" : "");
           let warn = "";
           if (!merchantRaw) {
             // 診斷用：記低捷徑實際傳咗咩欄位（唔包括 token）
             warn = "⚠️ 捷徑冇傳到商戶，收到：" + describeFields(data);
             notes += "｜" + warn;
           }
-          sheet.appendRow([today(), "Apple Pay", merchant, guess[0], guess[1], -amount, "Expense", notes, id, "Pending", "iPhone_Auto"]);
+          sheet.appendRow([today(), account, merchant, guess[0], guess[1], -amount, "Expense", notes, id, "Pending", "iPhone_Auto"]);
           return ContentService.createTextOutput((warn ? warn + "。" : "") + "已記帳：" + merchant + " HK$" + amount + "（" + guess[1] + "）");
         }
       }
@@ -209,7 +211,9 @@ function guessCategory(m) {
     [/keeta|foodpanda|deliveroo|外賣/, "Food", "外賣"],
     [/mcdonald|kfc|restaurant|餐廳|茶餐廳|飯|麵|壽司|大家樂|美心|大快活/, "Food", "堂食"],
     [/wellcome|parknshop|惠康|百佳|aeon|759|超市|yata|一田/, "Food", "超市買餸"],
-    [/mtr|港鐵|octopus|八達通|kmb|九巴|citybus|城巴|ferry|渡輪/, "Transport", "公共交通"],
+    [/mtr|港鐵|地鐵|octopus|八達通|kmb|九巴|citybus|城巴|巴士|小巴|ferry|渡輪|輕鐵/, "Transport", "公共交通"],
+    [/飲食|食飯|午餐|晚餐|早餐|^食/, "Food", "堂食"],
+    [/購物|shopping/, "Lifestyle", "購物"],
     [/uber|taxi|的士|didi|hktaxi/, "Transport", "的士/網約車"],
     [/shell|caltex|esso|sinopec|parking|泊車|隧道/, "Transport", "泊車/油費/隧道費"],
     [/steam|netflix|spotify|disney|playstation|nintendo/, "Lifestyle", "娛樂/遊戲"],
