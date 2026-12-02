@@ -463,6 +463,7 @@
     .pm-alipay { background: #0284C7; color: #FFFFFF; }
     .pm-wechat { background: #16A34A; color: #FFFFFF; }
     .pm-bank   { background: #4F46E5; color: #FFFFFF; }
+    .pm-octopus { background: #D97706; color: #FFFFFF; }
 
     /* Category Icon Tints */
     .cat-bg-food      { background: #FFF7ED; }
@@ -1866,6 +1867,7 @@
       { id: 'FPS',                     short: 'FPS',       color: '#EA580C', pillClass: 'pm-fps' },
       { id: 'AlipayHK',                short: 'AlipayHK',  color: '#0284C7', pillClass: 'pm-alipay' },
       { id: 'WeChat Pay HK',           short: 'WeChat Pay',color: '#16A34A', pillClass: 'pm-wechat' },
+      { id: '八達通',                   short: '八達通',    color: '#D97706', pillClass: 'pm-octopus' },
       { id: 'Bank / Auto-Pay',         short: 'Bank',      color: '#4F46E5', pillClass: 'pm-bank' }
     ];
 
@@ -2025,12 +2027,15 @@ function doPost(e) {
           const amount = parseAmount(amountRaw);
           const guess = guessCategory(merchant);
           const id = newId();
+          if (!amount) {
+            // 冇金額（例如八達通等儲值卡，iPhone 唔會傳交易資料）：唔入帳，避免留低 $0 紀錄
+            return ContentService.createTextOutput("⚠️ 冇收到金額，今次冇入帳（八達通等儲值卡唔會傳交易資料）。收到：" + describeFields(data));
+          }
           let notes = "Apple Pay 待對數" + (card ? "（" + card + "）" : "");
           let warn = "";
-          if (!amount || !merchantRaw) {
+          if (!merchantRaw) {
             // 診斷用：記低捷徑實際傳咗咩欄位（唔包括 token）
-            warn = "⚠️ 捷徑冇傳到" + (!amount ? "金額" : "") + (!amount && !merchantRaw ? "同" : "") + (!merchantRaw ? "商戶" : "") +
-              "，收到：" + describeFields(data);
+            warn = "⚠️ 捷徑冇傳到商戶，收到：" + describeFields(data);
             notes += "｜" + warn;
           }
           sheet.appendRow([today(), "Apple Pay", merchant, guess[0], guess[1], -amount, "Expense", notes, id, "Pending", "iPhone_Auto"]);
@@ -2346,7 +2351,8 @@ function jsonOut(obj) {
       if (s.includes('fps')) return PAYMENT_METHODS[1];
       if (s.includes('alipay')) return PAYMENT_METHODS[2];
       if (s.includes('wechat')) return PAYMENT_METHODS[3];
-      return PAYMENT_METHODS[4];
+      if (s.includes('八達通') || s.includes('octopus')) return PAYMENT_METHODS[4];
+      return PAYMENT_METHODS[5];
     }
 
     function getCategoryMeta(cat) {
@@ -3206,7 +3212,8 @@ function jsonOut(obj) {
         { id: 'Apple Pay (Credit Card)', label: 'Apple Pay' },
         { id: 'FPS', label: 'FPS' },
         { id: 'AlipayHK', label: 'AlipayHK' },
-        { id: 'WeChat Pay HK', label: 'WeChat Pay' }
+        { id: 'WeChat Pay HK', label: 'WeChat Pay' },
+        { id: '八達通', label: '八達通' }
       ];
       document.getElementById('homeFilterChips').innerHTML = chips.map(ch => `
         <button type="button" onclick="setHomeFilter('${ch.id}')" class="chip ${state.homeFilter === ch.id ? 'active' : ''}">${ch.label}</button>
