@@ -1,5 +1,7 @@
 # my-finance-app
 
+> 改 app 之前請先讀 [DESIGN.md](DESIGN.md)，改完要同步更新。
+
 手機理財 app（GitHub Pages），經 Google Apps Script 讀寫 Google Sheet「Ledger_2026」嘅「Ledger」分頁。
 
 - `index.html`：app 本身。Apps Script 網址同 token 只會喺 app「設定」輸入，存喺手機，**唔好 commit 落呢個 public repo**。
