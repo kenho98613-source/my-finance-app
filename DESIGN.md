@@ -122,6 +122,8 @@ GitHub Pages ◀── index.html
 - Type `Savings`（Sheet）↔ `Savings & Invest`（App）。
 - 計數規則：Transfer 同 Savings & Invest **唔計** 入收入或支出；退款會減少支出。
 
+**八達通（由 2026-12 起，Ken 2026-12-02 決定）**：八達通當獨立戶口。信用卡「OCTOPUS AUTO ADD-VALUE」= `Transfer`／八達通增值（唔計支出）；八達通每筆消費 = `Expense`，按真實分類，Account 寫 `八達通`。資料來源係 Ken 月尾截圖「銀包 → 八達通 → 交易紀錄」（iPhone 捷徑攞唔到八達通資料）；同 app 手動記嘅紀錄按金額＋日期對數，避免重複。2026-01 至 11 月沿用舊做法：增值 = `Transport`／公共交通。
+
 **整理帳本時要注意**：A–K 係一行。匯入月結單請整行加喺下面；**唔好** 淨係排序或者重寫 A–H 而唔郁 I–K，否則 ID 會對錯行。
 
 ## 6. 後端 API（`apps-script/Code.gs`）
@@ -146,7 +148,7 @@ GitHub Pages ◀── index.html
 自動化：「交易」觸發，「立即執行」。動作「取得 URL 的內容」：方法 POST、要求本文 JSON，欄位：
 `token`（文字，密碼）、`mode` = `apple_pay`、`merchant` = 捷徑輸入 → 商戶、`amount` = 捷徑輸入 → 金額、`card` = 捷徑輸入 → 卡或通行證。
 手動撳 ▶ 試行冇交易資料，所以唔會入帳。
-**八達通唔好揀**：拍八達通時 iPhone 唔會傳金額、商戶或者卡（實測 2026-12-02）；而且八達通開支已經經信用卡「OCTOPUS AUTO ADD-VALUE」增值紀錄計咗做交通，如果逐筆記會重複計。自動化嘅「卡」只揀信用卡（HSBC Red、中銀、DBS）。
+**八達通唔好揀**：拍八達通時 iPhone 唔會傳金額、商戶或者卡（實測 2026-12-02）；八達通消費改由月尾截圖入帳（見第 5 節）。自動化嘅「卡」只揀信用卡（HSBC Red、中銀、DBS）。
 
 ## 7. 部署
 
