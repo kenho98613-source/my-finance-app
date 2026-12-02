@@ -88,6 +88,7 @@ GitHub Pages ◀── index.html（內聯靜態 CSS，零外部 JS/CSS CDN 依�
 - 搜尋（商戶、備註、子分類）；篩選：全部／僅看 Pending、類別下拉、付款方式
 - 按日期分組，顯示每日支出、收入小計
 - 每筆右邊有核對掣（Pending ↔ Reconciled）
+- **左滑快捷刪除**：將單筆交易向左滑動少許會彈出紅色「刪除」掣（同一時間只展開一行，支援 iPhone 觸控與滑鼠拖曳）；點擊「刪除」會彈出自訂確認視窗（`deleteConfirmBackdrop`，顯示商戶、日期、金額再確認，唔用原生 `confirm()`），確認後樂觀移除並同步呼叫後端 `pwa_delete`
 - 「批次核對」：將本月所有 Pending 一次標做已核對
 
 ### 3.7 設定（`view-settings`）

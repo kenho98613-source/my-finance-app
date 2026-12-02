@@ -576,6 +576,107 @@
       transition: background 0.15s;
     }
     .tx-row:active { background: #F8FAFC; }
+
+    /* Ledger Swipe-Left to Delete Row */
+    .tx-swipe-wrap {
+      position: relative;
+      overflow: hidden;
+      border-radius: 14px;
+      margin: 0 -4px;
+    }
+    .tx-swipe-actions {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      right: 2px;
+      width: 78px;
+      display: flex;
+      z-index: 1;
+    }
+    .tx-swipe-delete-btn {
+      width: 100%;
+      height: 100%;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #F43F5E 0%, #E11D48 100%);
+      color: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 11px;
+      font-weight: 800;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .tx-swipe-delete-btn:active { transform: scale(0.94); opacity: 0.92; }
+    .tx-swipe-front {
+      position: relative;
+      z-index: 2;
+      background: #FFFFFF;
+      margin: 0 !important;
+      padding: 10px 6px !important;
+      border-radius: 14px;
+      transform: translate3d(0, 0, 0);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.15s;
+      touch-action: pan-y;
+      will-change: transform;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .tx-swipe-front.is-dragging { transition: none; }
+    .tx-swipe-front.is-open { transform: translate3d(-84px, 0, 0); }
+
+    /* Custom Bento Delete Confirmation Dialog */
+    .confirm-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      background: rgba(2, 6, 23, 0.56);
+      -webkit-backdrop-filter: blur(4px);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .confirm-card {
+      width: 100%;
+      max-width: 340px;
+      background: #FFFFFF;
+      border-radius: 28px;
+      border: 1px solid var(--border-soft);
+      padding: 22px 20px 18px;
+      box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.34);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 12px;
+      animation: popDown 0.18s ease-out;
+    }
+    .confirm-icon-circle {
+      width: 48px;
+      height: 48px;
+      border-radius: 18px;
+      background: #FFF1F2;
+      color: #E11D48;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .confirm-summary {
+      width: 100%;
+      border-radius: 16px;
+      background: #F8FAFC;
+      border: 1px solid var(--border-soft);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+    }
     .tx-icon-box {
       width: 40px;
       height: 40px;
@@ -1823,6 +1924,24 @@
             <button id="txSubmitBtn" type="submit" class="btn btn-primary" style="flex:1;">確認入帳</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <!-- ==================== DELETE CONFIRMATION MODAL (SWIPE DELETE) ==================== -->
+    <div id="deleteConfirmBackdrop" onclick="closeDeleteConfirm()" class="hidden confirm-backdrop" role="dialog" aria-modal="true" aria-labelledby="deleteConfirmTitle">
+      <div onclick="event.stopPropagation()" class="confirm-card">
+        <div class="confirm-icon-circle">
+          <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/></svg>
+        </div>
+        <div>
+          <h3 id="deleteConfirmTitle" style="font-size:16.5px;font-weight:800;color:#0F172A;">確認刪除此交易？</h3>
+          <p id="deleteConfirmSub" style="font-size:12px;color:#64748B;margin-top:4px;line-height:1.45;">刪除後會即時移除紀錄，無法復原。</p>
+        </div>
+        <div id="deleteConfirmSummary" class="confirm-summary"></div>
+        <div class="grid-2" style="width:100%;gap:10px;margin-top:2px;">
+          <button type="button" onclick="closeDeleteConfirm()" class="btn btn-soft" style="padding:11px 14px;">取消</button>
+          <button id="deleteConfirmOkBtn" type="button" onclick="confirmSwipeDelete()" class="btn btn-danger-solid" style="padding:11px 14px;">確認刪除</button>
+        </div>
       </div>
     </div>
 
@@ -3237,12 +3356,7 @@ function jsonOut(obj) {
       renderHomeRecentSection(computeMonthMetrics(state.selectedMonth));
     }
 
-    function renderTxRowHTML(tx) {
-      const cm = getCategoryMeta(tx.category);
-      const pm = getPaymentMeta(tx.account);
-      const key = escapeHtml(getTxKey(tx));
-      const isPending = tx.status === 'Pending';
-
+    function formatTxAmountDisplay(tx) {
       const isRefund = tx.type === 'Expense' && Number(tx.amount_hkd) < 0;
       let amountText = isRefund ? `+${fmtHKD(Math.abs(tx.amount_hkd))}` : `-${fmtHKD(Math.abs(tx.amount_hkd))}`;
       let amountColor = isRefund ? '#059669' : '#0F172A';
@@ -3256,31 +3370,56 @@ function jsonOut(obj) {
         amountText = `${fmtHKD(Math.abs(tx.amount_hkd))}`;
         amountColor = '#94A3B8';
       }
+      return { amountText, amountColor };
+    }
 
-      return `
-        <div onclick="openEditModal('${key}')" class="tx-row">
-          <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
-            <div class="tx-icon-box ${cm.bgClass}">
-              <span>${cm.icon}</span>
-              ${isPending ? `<span class="tx-pending-dot"></span>` : ''}
-            </div>
-            <div style="min-width:0;flex:1;">
-              <div class="truncate" style="font-size:13.5px;font-weight:700;color:#0F172A;">${escapeHtml(tx.merchant)}</div>
-              <div style="margin-top:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span class="tx-pm-tag ${pm.pillClass}">${pm.short}</span>
-                <span class="truncate" style="font-size:11px;font-weight:500;color:#94A3B8;">${cm.short}${tx.subcategory ? ' · ' + escapeHtml(tx.subcategory) : ''}</span>
-              </div>
+    function renderTxRowHTML(tx, options = {}) {
+      const cm = getCategoryMeta(tx.category);
+      const pm = getPaymentMeta(tx.account);
+      const key = escapeHtml(getTxKey(tx));
+      const isPending = tx.status === 'Pending';
+      const { amountText, amountColor } = formatTxAmountDisplay(tx);
+
+      const innerContent = `
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+          <div class="tx-icon-box ${cm.bgClass}">
+            <span>${cm.icon}</span>
+            ${isPending ? `<span class="tx-pending-dot"></span>` : ''}
+          </div>
+          <div style="min-width:0;flex:1;">
+            <div class="truncate" style="font-size:13.5px;font-weight:700;color:#0F172A;">${escapeHtml(tx.merchant)}</div>
+            <div style="margin-top:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="tx-pm-tag ${pm.pillClass}">${pm.short}</span>
+              <span class="truncate" style="font-size:11px;font-weight:500;color:#94A3B8;">${cm.short}${tx.subcategory ? ' · ' + escapeHtml(tx.subcategory) : ''}</span>
             </div>
           </div>
+        </div>
 
-          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-            <div style="text-align:right;">
-              <div class="tabular-nums" style="font-size:13.5px;font-weight:800;color:${amountColor};">${amountText}</div>
-              <div class="tabular-nums" style="font-size:10px;font-weight:600;color:#94A3B8;">${escapeHtml(tx.date.slice(5))}</div>
-            </div>
-            <button type="button" onclick="event.stopPropagation(); toggleQuickReconcile('${key}')" aria-label="切換核對狀態" class="reconcile-btn ${isPending ? 'pending' : 'done'}">
-              <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <div style="text-align:right;">
+            <div class="tabular-nums" style="font-size:13.5px;font-weight:800;color:${amountColor};">${amountText}</div>
+            <div class="tabular-nums" style="font-size:10px;font-weight:600;color:#94A3B8;">${escapeHtml(tx.date.slice(5))}</div>
+          </div>
+          <button type="button" onclick="event.stopPropagation(); toggleQuickReconcile('${key}')" aria-label="切換核對狀態" class="reconcile-btn ${isPending ? 'pending' : 'done'}">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>
+          </button>
+        </div>
+      `;
+
+      if (!options.swipeable) {
+        return `<div onclick="openEditModal('${key}')" class="tx-row">${innerContent}</div>`;
+      }
+
+      return `
+        <div class="tx-swipe-wrap" data-swipe-key="${key}">
+          <div class="tx-swipe-actions">
+            <button type="button" onclick="event.stopPropagation(); openDeleteConfirm('${key}')" aria-label="刪除交易" class="tx-swipe-delete-btn">
+              <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/></svg>
+              <span>刪除</span>
             </button>
+          </div>
+          <div class="tx-row tx-swipe-front" data-swipe-front="${key}" onclick="handleSwipeRowClick('${key}', this)">
+            ${innerContent}
           </div>
         </div>
       `;
@@ -3881,25 +4020,195 @@ function jsonOut(obj) {
       });
 
       const sortedDates = Object.keys(groups).sort((a, b) => b.localeCompare(a));
-      container.innerHTML = sortedDates.map(dateStr => {
+      container.innerHTML = sortedDates.map((dateStr, gIdx) => {
         const items = groups[dateStr];
         const dayExpense = items.filter(t => t.type === 'Expense').reduce((s, t) => s + t.amount_hkd, 0);
         const dayIncome = items.filter(t => t.type === 'Income').reduce((s, t) => s + t.amount_hkd, 0);
         return `
           <div class="bento-card bento-card-sm">
             <div class="card-header" style="padding-bottom:8px;margin-bottom:4px;border-bottom:1px solid var(--border-hair);">
-              <span class="tabular-nums" style="font-size:12px;font-weight:800;color:#64748B;">${escapeHtml(dateStr)}</span>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="tabular-nums" style="font-size:12px;font-weight:800;color:#64748B;">${escapeHtml(dateStr)}</span>
+                ${gIdx === 0 ? `<span style="font-size:10px;font-weight:600;color:#94A3B8;">← 左滑可刪除</span>` : ''}
+              </div>
               <div class="tabular-nums" style="display:flex;align-items:center;gap:10px;font-size:11px;font-weight:700;">
                 ${dayIncome > 0 ? `<span style="color:#059669;">收 ${fmtShortDollar(dayIncome)}</span>` : ''}
                 ${dayExpense !== 0 ? `<span style="color:#475569;">支 ${fmtShortDollar(dayExpense)}</span>` : ''}
               </div>
             </div>
             <div class="tx-list">
-              ${items.map(tx => renderTxRowHTML(tx)).join('')}
+              ${items.map(tx => renderTxRowHTML(tx, { swipeable: true })).join('')}
             </div>
           </div>
         `;
       }).join('');
+
+      bindLedgerSwipeHandlers();
+    }
+
+    /* Ledger Swipe-Left Gesture Controller (iPhone Touch + Desktop Mouse) */
+    const SWIPE_OPEN_PX = 84;
+    const SWIPE_THRESHOLD_PX = 28;
+    let activeOpenSwipeEl = null;
+    let lastSwipeEndTs = 0;
+    let pendingDeleteTxKey = null;
+
+    function closeAllSwipeRows(exceptEl = null) {
+      document.querySelectorAll('.tx-swipe-front.is-open').forEach(el => {
+        if (el !== exceptEl) {
+          el.classList.remove('is-open');
+          el.style.transform = '';
+        }
+      });
+      if (!exceptEl) activeOpenSwipeEl = null;
+    }
+
+    function handleSwipeRowClick(txKey, frontEl) {
+      if (Date.now() - lastSwipeEndTs < 280) return;
+      if (activeOpenSwipeEl) {
+        closeAllSwipeRows();
+        return;
+      }
+      openEditModal(txKey);
+    }
+
+    function bindLedgerSwipeHandlers() {
+      activeOpenSwipeEl = null;
+      const fronts = document.querySelectorAll('#ledgerGroupedContainer .tx-swipe-front');
+      fronts.forEach(front => {
+        let startX = 0;
+        let startY = 0;
+        let baseOffset = 0;
+        let currentOffset = 0;
+        let mode = null; // null | 'swipe' | 'scroll'
+        let dragging = false;
+
+        const onStart = (x, y, target) => {
+          if (target && target.closest('.reconcile-btn')) return false;
+          startX = x;
+          startY = y;
+          baseOffset = front.classList.contains('is-open') ? -SWIPE_OPEN_PX : 0;
+          currentOffset = baseOffset;
+          mode = null;
+          dragging = true;
+          if (activeOpenSwipeEl && activeOpenSwipeEl !== front) {
+            closeAllSwipeRows(front);
+          }
+          return true;
+        };
+
+        const onMove = (x, y, evt) => {
+          if (!dragging) return;
+          const dx = x - startX;
+          const dy = y - startY;
+
+          if (!mode) {
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+            mode = Math.abs(dx) >= Math.abs(dy) ? 'swipe' : 'scroll';
+            if (mode === 'swipe') front.classList.add('is-dragging');
+          }
+          if (mode !== 'swipe') return;
+          if (evt && evt.cancelable) evt.preventDefault();
+
+          let next = baseOffset + dx;
+          if (next > 0) next = 0;
+          if (next < -SWIPE_OPEN_PX) {
+            // Subtle rubber-band resistance beyond reveal width
+            next = -SWIPE_OPEN_PX + (next + SWIPE_OPEN_PX) * 0.25;
+          }
+          currentOffset = next;
+          front.style.transform = `translate3d(${next.toFixed(1)}px, 0, 0)`;
+        };
+
+        const onEnd = () => {
+          if (!dragging) return;
+          dragging = false;
+          if (mode === 'swipe') {
+            front.classList.remove('is-dragging');
+            front.style.transform = '';
+            const shouldOpen = baseOffset === 0
+              ? currentOffset <= -SWIPE_THRESHOLD_PX
+              : currentOffset <= -(SWIPE_OPEN_PX - SWIPE_THRESHOLD_PX);
+            if (shouldOpen) {
+              closeAllSwipeRows(front);
+              front.classList.add('is-open');
+              activeOpenSwipeEl = front;
+            } else {
+              front.classList.remove('is-open');
+              if (activeOpenSwipeEl === front) activeOpenSwipeEl = null;
+            }
+            lastSwipeEndTs = Date.now();
+          }
+          mode = null;
+        };
+
+        // Touch Events (iPhone Safari native feel)
+        front.addEventListener('touchstart', e => {
+          if (e.touches.length !== 1) return;
+          onStart(e.touches[0].clientX, e.touches[0].clientY, e.target);
+        }, { passive: true });
+        front.addEventListener('touchmove', e => {
+          if (!dragging || e.touches.length !== 1) return;
+          onMove(e.touches[0].clientX, e.touches[0].clientY, e);
+        }, { passive: false });
+        front.addEventListener('touchend', onEnd);
+        front.addEventListener('touchcancel', onEnd);
+
+        // Mouse Events (Desktop browser support)
+        front.addEventListener('mousedown', e => {
+          if (e.button !== 0) return;
+          if (!onStart(e.clientX, e.clientY, e.target)) return;
+          const handleMouseMove = ev => onMove(ev.clientX, ev.clientY, ev);
+          const handleMouseUp = () => {
+            onEnd();
+            window.removeEventListener('mousemove', handleMouseMove);
+            window.removeEventListener('mouseup', handleMouseUp);
+          };
+          window.addEventListener('mousemove', handleMouseMove);
+          window.addEventListener('mouseup', handleMouseUp);
+        });
+      });
+    }
+
+    /* Custom Bento Delete Confirmation Modal */
+    function openDeleteConfirm(txKey) {
+      const tx = findTxByKey(txKey);
+      if (!tx) return;
+      pendingDeleteTxKey = txKey;
+
+      const cm = getCategoryMeta(tx.category);
+      const pm = getPaymentMeta(tx.account);
+      const { amountText, amountColor } = formatTxAmountDisplay(tx);
+
+      document.getElementById('deleteConfirmSub').textContent = state.settings.useLiveMode
+        ? '刪除後會同步從 Google Sheet 移除，無法復原。'
+        : '刪除後會從示範帳目移除此筆紀錄，無法復原。';
+
+      document.getElementById('deleteConfirmSummary').innerHTML = `
+        <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
+          <div class="tx-icon-box ${cm.bgClass}" style="width:36px;height:36px;border-radius:12px;font-size:16px;">${cm.icon}</div>
+          <div style="min-width:0;flex:1;">
+            <div class="truncate" style="font-size:13px;font-weight:800;color:#0F172A;">${escapeHtml(tx.merchant)}</div>
+            <div class="truncate" style="font-size:11px;font-weight:600;color:#64748B;margin-top:2px;">${escapeHtml(tx.date)} · ${pm.short}</div>
+          </div>
+        </div>
+        <div class="tabular-nums" style="font-size:14px;font-weight:800;color:${amountColor};flex-shrink:0;">${amountText}</div>
+      `;
+
+      document.getElementById('deleteConfirmBackdrop').classList.remove('hidden');
+    }
+
+    function closeDeleteConfirm() {
+      pendingDeleteTxKey = null;
+      document.getElementById('deleteConfirmBackdrop').classList.add('hidden');
+      closeAllSwipeRows();
+    }
+
+    async function confirmSwipeDelete() {
+      const key = pendingDeleteTxKey;
+      if (!key) return;
+      closeDeleteConfirm();
+      await executeDeleteTransaction(key);
     }
 
     async function handleBatchReconcile() {
@@ -4113,6 +4422,27 @@ function jsonOut(obj) {
       }
     }
 
+    async function executeDeleteTransaction(txKey, closeModal = false) {
+      const idx = state.transactions.findIndex(t => getTxKey(t) === txKey);
+      if (idx === -1) return false;
+      const removed = state.transactions[idx];
+      if (state.settings.useLiveMode && !removed.id) {
+        showToast('正在等待雲端編配 ID，請稍候再試', 'info');
+        return false;
+      }
+      state.transactions.splice(idx, 1);
+      persistTransactions();
+      if (closeModal) closeTxModal();
+      renderAll();
+      showToast(`已刪除：${removed.merchant}`);
+
+      const res = await postMutationToAppsScript({ mode: 'pwa_delete', id: removed.id });
+      if (res && res.ok && !res.demo) {
+        await fetchLiveTransactions(true);
+      }
+      return true;
+    }
+
     async function handleDeleteClick() {
       if (state.editingTxKey === null) return;
       const btn = document.getElementById('txDeleteBtn');
@@ -4123,24 +4453,7 @@ function jsonOut(obj) {
         state.deleteTimer = setTimeout(resetDeleteArm, 4000);
         return;
       }
-
-      const idx = state.transactions.findIndex(t => getTxKey(t) === state.editingTxKey);
-      if (idx === -1) return;
-      const removed = state.transactions[idx];
-      if (state.settings.useLiveMode && !removed.id) {
-        showToast('正在等待雲端編配 ID，請稍候再試', 'info');
-        return;
-      }
-      state.transactions.splice(idx, 1);
-      persistTransactions();
-      closeTxModal();
-      renderAll();
-      showToast(`已刪除：${removed.merchant}`);
-
-      const res = await postMutationToAppsScript({ mode: 'pwa_delete', id: removed.id });
-      if (res && res.ok && !res.demo) {
-        await fetchLiveTransactions(true);
-      }
+      await executeDeleteTransaction(state.editingTxKey, true);
     }
 
     /* =========================================================================
