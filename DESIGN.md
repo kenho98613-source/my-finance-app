@@ -163,7 +163,7 @@ GitHub Pages ◀── index.html（內聯靜態 CSS，零外部 JS/CSS CDN 依�
 | `pwa_update` | `id`, `transaction` | `{ok, id}`；搵唔到就 `ok:false` |
 | `pwa_delete` | `id` | `{ok}` |
 | `pwa_batch_reconcile` | `ids[]` | `{ok, count}` |
-| `apple_pay` | `merchant`, `amount`, `card`（選填）；欄位名唔分大細楷，亦接受 `商戶`／`金額`／`卡` | 純文字：`已記帳：商戶 HK$金額（子分類）`；**冇收到金額就唔入帳**，回覆 `⚠️ 冇收到金額，今次冇入帳…，收到：欄位=值`；有金額但冇商戶就照入帳（`未知商戶`），開頭加 `⚠️ 捷徑冇傳到商戶…` 並記入 Notes |
+| `apple_pay` | `merchant`, `amount`, `card`（選填）, `account`（選填，預設 `Apple Pay`；八達通自動化傳 `八達通`）；欄位名唔分大細楷，亦接受 `商戶`／`金額`／`卡` | 純文字：`已記帳：商戶 HK$金額（子分類）`；**冇收到金額就唔入帳**，回覆 `⚠️ 冇收到金額，今次冇入帳…，收到：欄位=值`；有金額但冇商戶就照入帳（`未知商戶`），開頭加 `⚠️ 捷徑冇傳到商戶…` 並記入 Notes |
 
 - 錯誤一律回 `{ok:false, error:"中文訊息"}`；前端會彈紅色 toast，然後重新同步。
 - 寫入用 `LockService` 避免同時寫。
@@ -174,7 +174,9 @@ GitHub Pages ◀── index.html（內聯靜態 CSS，零外部 JS/CSS CDN 依�
 自動化：「交易」觸發，「立即執行」。動作「取得 URL 的內容」：方法 POST、要求本文 JSON，欄位：
 `token`（文字，密碼）、`mode` = `apple_pay`、`merchant` = 捷徑輸入 → 商戶、`amount` = 捷徑輸入 → 金額、`card` = 捷徑輸入 → 卡或通行證。
 手動撳 ▶ 試行冇交易資料，所以唔會入帳。
-**八達通唔好揀**：拍八達通時 iPhone 唔會傳金額、商戶或者卡（實測 2026-12-02）；八達通消費改由月尾截圖入帳（見第 5 節）。自動化嘅「卡」只揀信用卡（HSBC Red、中銀、DBS）。
+**八達通要另開一個自動化**：拍八達通時 iPhone 唔會傳金額、商戶或者卡（實測 2026-12-02），所以信用卡嗰個自動化嘅「卡」唔好揀八達通。
+另一個自動化：「交易」觸發、卡只揀八達通、立即執行。動作：①「要求輸入」（數字）「八達通俾咗幾錢？」②「從選單中選擇」港鐵／巴士／小巴／飲食／購物／其他（或者「要求輸入」文字）③「取得 URL 的內容」POST JSON：`token`、`mode`=`apple_pay`、`amount`=提供的輸入、`merchant`=選擇的項目、`account`=`八達通`。取消或者唔輸入金額就唔會入帳。
+後端會按商戶字眼估分類（港鐵／巴士／小巴 → 交通，飲食 → 堂食，購物 → 購物）。即時記低嘅八達通紀錄 Status = Pending、Notes = `八達通 待對數`；月尾用銀包截圖對數，避免重複。
 
 > **預留契約（待 Claude 後端對接 `Budget` 分頁時使用）**：現時預算設定只存手機 `localStorage`。日後如需同步寫入 Sheet `Budget` 分頁，建議喺 `list` 回應附帶可選欄位 `budgets`（例如 `{budgetTotal, excludeFixed, catBudgets}` 或分類陣列），並新增 `mode: "budget_save"`（POST `text/plain`）。
 
